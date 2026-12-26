@@ -1,0 +1,38 @@
+name: Build CastLab AV APK
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build.yml'
+      - 'CastLab-AV-source.zip'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build APK
+        run: |
+          unzip -q CastLab-AV-source.zip
+          cd castlab
+          npm ci --legacy-peer-deps
+          npx expo prebuild --platform android --no-install
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+          mkdir -p "$GITHUB_WORKSPACE/apk"
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/apk/CastLab-AV.apk"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify "$GITHUB_WORKSPACE/apk/CastLab-AV.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CastLab-AV-APK
+          path: apk/CastLab-AV.apk
+          if-no-files-found: error
